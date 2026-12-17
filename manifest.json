@@ -1,0 +1,12 @@
+{
+  "name": "月結記 — iPhone 每月與旅行消費記賬",
+  "short_name": "月結記",
+  "description": "專為 iPhone 單手體驗打造的每月消費與旅行多幣種記賬 PWA，100% 本地儲存並支援離線記賬。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F8F5F0",
+  "theme_color": "#F8F5F0",
+  "lang": "zh-HK"
+}
