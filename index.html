@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="zh-HK" data-theme="auto" data-ledger="local">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>月結記 — iPhone 每月與旅行消費記賬</title>
+  <meta name="description" content="專為 iPhone 單手體驗打造的每月消費與旅行多幣種記賬 PWA，支援一鍵切換本地及旅行消費表、即時匯率換算與離線記賬。" />
+
+  <!-- iOS PWA Home Screen Meta -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="月結記" />
+  <meta name="theme-color" content="#F8F5F0" id="themeColorMeta" />
+
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header with One-Tap Local <-> Travel Switcher -->
+    <header class="top-header">
+      <h1 class="brand-title">
+        <span class="brand-dot" aria-hidden="true"></span>
+        月結記
+      </h1>
+
+      <div class="ledger-switch" role="tablist" aria-label="切換消費賬本模式">
+        <span class="ledger-switch-pill" aria-hidden="true"></span>
+        <button id="btnModeLocal" class="ledger-btn active" type="button" role="tab" aria-selected="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+          本地消費
+        </button>
+        <button id="btnModeTravel" class="ledger-btn" type="button" role="tab" aria-selected="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg>
+          旅行表
+        </button>
+      </div>
+    </header>
+
+    <main class="main-content">
+      <!-- ==================== VIEW 1: LEDGER (HOME) ==================== -->
+      <section id="view-ledger" class="view active" aria-label="消費明細">
+        <!-- Context Bar: Month Navigation (Local) OR Trip Selector (Travel) -->
+        <div id="contextBar" class="context-bar"></div>
+
+        <!-- Summary & Budget Card -->
+        <div id="summaryCard" class="summary-card"></div>
+
+        <!-- Pending Recurring Expenses Prompt (Local Mode) -->
+        <div id="recurringBanner" class="recurring-banner" style="display: none;"></div>
+
+        <!-- Search & Category Filter -->
+        <div class="filter-row">
+          <div class="search-box">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input id="searchInput" class="search-input" type="search" placeholder="搜尋備註、商戶或付款方式…" aria-label="搜尋消費記錄" />
+            <button id="btnClearSearch" class="search-clear" type="button" aria-label="清除搜尋">✕</button>
+          </div>
+          <div id="categoryFilterRow" class="chip-scroll" role="group" aria-label="按分類篩選"></div>
+        </div>
+
+        <!-- Grouped Expenses Container -->
+        <div id="expenseListContainer"></div>
+      </section>
+
+      <!-- ==================== VIEW 2: ANALYTICS ==================== -->
+      <section id="view-analytics" class="view" aria-label="消費統計">
+        <div id="analyticsContextBar" class="context-bar"></div>
+
+        <div class="section-card">
+          <div class="section-header">
+            <h2 class="section-title" id="donutTitle">分類支出佔比</h2>
+            <span class="section-sub" id="donutHint">點擊圓環查看詳情</span>
+          </div>
+          <div class="donut-wrap">
+            <div id="donutChartContainer"></div>
+            <div id="categoryBreakdownList" class="breakdown-list"></div>
+          </div>
+        </div>
+
+        <div class="section-card">
+          <div class="section-header">
+            <h2 class="section-title" id="trendTitle">近 6 個月消費趨勢</h2>
+            <span class="section-sub" id="trendSub">港幣折算</span>
+          </div>
+          <div id="trendChartContainer"></div>
+        </div>
+
+        <div class="section-card">
+          <div class="section-header">
+            <h2 class="section-title">付款方式分佈</h2>
+            <span class="section-sub">折合 HK$</span>
+          </div>
+          <div id="paymentBreakdownList" class="breakdown-list"></div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 3: FX & TRIPS ==================== -->
+      <section id="view-fx" class="view" aria-label="匯率與旅行行程">
+        <!-- Quick Live Currency Converter -->
+        <div class="section-card">
+          <div class="section-header">
+            <h2 class="section-title">即時外幣換算器</h2>
+            <button id="btnSyncRates" class="btn-pill-soft" type="button">更新參考匯率</button>
+          </div>
+          <div class="fx-converter-grid">
+            <div class="fx-box">
+              <select id="fxFromCurrency" aria-label="外幣幣種"></select>
+              <input id="fxFromAmount" class="tabular" type="number" inputmode="decimal" value="1000" min="0" aria-label="輸入外幣金額" />
+            </div>
+            <span style="color:var(--text-muted);font-weight:700;">≈</span>
+            <div class="fx-box">
+              <div style="font-size:13px;font-weight:700;color:var(--text-secondary);margin-bottom:4px;">HKD 港幣</div>
+              <div id="fxConvertedOutput" class="fx-result-display tabular">HK$51.00</div>
+            </div>
+          </div>
+          <div id="fxUpdatedHint" class="setting-hint">預設內置參考匯率，可於下方自訂唱錢匯率</div>
+        </div>
+
+        <!-- Travel Trips Management -->
+        <div class="section-card">
+          <div class="section-header">
+            <h2 class="section-title">旅行消費表管理</h2>
+            <button id="btnOpenNewTrip" class="btn-pill-soft" type="button">+ 新增行程</button>
+          </div>
+          <div id="tripListContainer"></div>
+        </div>
+
+        <!-- Custom Exchange Rates Editor -->
+        <div class="section-card">
+          <div class="section-header">
+            <h2 class="section-title">自訂匯率表</h2>
+            <span class="section-sub">1 單位外幣 = HK$</span>
+          </div>
+          <div id="fxRatesEditor" class="fx-rate-list"></div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 4: SETTINGS ==================== -->
+      <section id="view-settings" class="view" aria-label="設定與備份">
+        <div class="section-card">
+          <div class="section-header">
+            <h2 class="section-title">預算與外觀</h2>
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <div class="setting-label">本地每月預算（HK$）</div>
+              <div class="setting-hint">用於本地消費頁計算剩餘額度</div>
+            </div>
+            <input id="inputMonthlyBudget" class="fx-rate-input tabular" type="number" inputmode="numeric" min="0" step="100" aria-label="本地每月預算" />
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <div class="setting-label">介面主題</div>
+              <div class="setting-hint">跟隨 iPhone 系統或手動指定</div>
+            </div>
+            <div class="segment-control" id="themeSegment">
+              <button type="button" class="segment-opt" data-theme-val="auto">自動</button>
+              <button type="button" class="segment-opt" data-theme-val="light">淺色</button>
+              <button type="button" class="segment-opt" data-theme-val="dark">深色</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Recurring Expenses -->
+        <div class="section-card">
+          <div class="section-header">
+            <h2 class="section-title">每月固定開支</h2>
+            <span class="section-sub">租金、月費、訂閱</span>
+          </div>
+          <form id="recurringForm" class="form-stack" style="margin-bottom:12px;">
+            <div class="form-grid-2">
+              <input id="recName" class="field-input" type="text" placeholder="項目（如：手機月費）" required />
+              <input id="recAmount" class="field-input tabular" type="number" inputmode="decimal" step="0.01" placeholder="金額 (HK$)" required />
+            </div>
+            <div class="form-grid-2">
+              <select id="recCategory" class="field-select" aria-label="固定開支分類"></select>
+              <select id="recDay" class="field-select" aria-label="每月入賬日">
+                <option value="1">每月 1 日</option>
+                <option value="5">每月 5 日</option>
+                <option value="10">每月 10 日</option>
+                <option value="15">每月 15 日</option>
+                <option value="20">每月 20 日</option>
+                <option value="25">每月 25 日</option>
+              </select>
+            </div>
+            <button type="submit" class="btn-secondary" style="width:100%;">+ 新增固定開支項目</button>
+          </form>
+          <div id="recurringList"></div>
+        </div>
+
+        <!-- Custom Categories -->
+        <div class="section-card">
+          <div class="section-header">
+            <h2 class="section-title">自訂分類</h2>
+          </div>
+          <form id="categoryForm" class="form-stack" style="margin-bottom:12px;">
+            <div class="form-grid-2">
+              <input id="catNewName" class="field-input" type="text" placeholder="新分類名稱（如：寵物）" maxlength="10" required />
+              <select id="catNewScope" class="field-select" aria-label="適用賬本">
+                <option value="all">本地與旅行共用</option>
+                <option value="local">僅本地消費</option>
+                <option value="travel">僅旅行表</option>
+              </select>
+            </div>
+            <button type="submit" class="btn-secondary" style="width:100%;">+ 新增分類</button>
+          </form>
+          <div id="customCategoryList" class="chip-scroll"></div>
+        </div>
+
+        <!-- Backup & Export -->
+        <div class="section-card">
+          <div class="section-header">
+            <h2 class="section-title">資料匯出與備份</h2>
+          </div>
+          <div class="form-stack">
+            <button id="btnExportCsvCurrent" class="btn-primary" type="button">匯出當前賬本 CSV（Excel / Numbers）</button>
+            <div class="form-grid-2">
+              <button id="btnExportCsvAll" class="btn-secondary" type="button">匯出全部 CSV</button>
+              <button id="btnExportJson" class="btn-secondary" type="button">備份 JSON</button>
+            </div>
+            <div class="form-grid-2">
+              <label class="btn-secondary" style="cursor:pointer;">
+                還原 JSON 備份
+                <input id="inputImportJson" type="file" accept=".json,application/json" class="visually-hidden" />
+              </label>
+              <button id="btnLoadDemo" class="btn-secondary" type="button">載入示範數據</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- iPhone Setup & Apple Pay Shortcut Guide -->
+        <div class="section-card">
+          <div class="section-header">
+            <h2 class="section-title">iPhone 安裝與捷徑教學</h2>
+          </div>
+
+          <details class="guide-details">
+            <summary>1. 加入 iPhone 主畫面當 App 用 <span>▾</span></summary>
+            <div class="guide-body">
+              用 iPhone <strong>Safari</strong> 打開本網頁 → 點擊底部中央「分享」按鈕 → 向下滑點選<strong>「加入主畫面」</strong>→ 按右上角「加入」。以後即可全螢幕離線記賬。
+            </div>
+          </details>
+
+          <details class="guide-details">
+            <summary>2. Apple Pay 嘟卡自動彈出記賬（iOS 捷徑） <span>▾</span></summary>
+            <div class="guide-body">
+              開啟 iPhone「捷徑」App → 底部「自動化」→「+」→ 選擇<strong>「交易」</strong>（選擇你常用嘅 Apple Pay 信用卡／八達通）→ 新增動作「開啟 URL」，輸入以下格式即可自動帶入金額同商戶名：
+              <code class="code-snippet" id="shortcutExampleUrl">https://你的網址/?add=1&amp;amount=【金額】&amp;note=【商戶】&amp;pay=Apple%20Pay</code>
+              如去旅行想自動記入旅行表及指定外幣，可加上 <code class="code-snippet">&amp;ledger=travel&amp;currency=JPY</code>
+            </div>
+          </details>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Tab Navigation Bar -->
+    <nav class="bottom-tabbar" aria-label="主導覽列">
+      <button id="tabLedger" class="tab-btn active" type="button" data-tab="ledger">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+        明細
+      </button>
+      <button id="tabAnalytics" class="tab-btn" type="button" data-tab="analytics">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg>
+        統計
+      </button>
+
+      <button id="btnOpenQuickAdd" class="fab-add-btn" type="button" aria-label="記一筆消費">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+      </button>
+
+      <button id="tabFx" class="tab-btn" type="button" data-tab="fx">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
+        匯率行程
+      </button>
+      <button id="tabSettings" class="tab-btn" type="button" data-tab="settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        設定
+      </button>
+    </nav>
+  </div>
+
+  <!-- ==================== QUICK-ADD EXPENSE BOTTOM SHEET ==================== -->
+  <div id="sheetBackdrop" class="sheet-backdrop"></div>
+
+  <div id="expenseSheet" class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="expenseSheetTitle">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <h2 id="expenseSheetTitle" class="sheet-title">記一筆消費</h2>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <button id="btnDeleteExpense" class="btn-danger-soft" type="button" style="display:none;height:32px;padding:0 12px;font-size:12px;">刪除</button>
+        <button id="btnCloseExpenseSheet" class="icon-circle-btn" type="button" aria-label="關閉">✕</button>
+      </div>
+    </div>
+
+    <!-- Choose target ledger inside sheet -->
+    <div class="sheet-target-row">
+      <div class="sheet-target-toggle">
+        <button type="button" id="sheetLedgerLocal" class="sheet-target-btn active">本地消費</button>
+        <button type="button" id="sheetLedgerTravel" class="sheet-target-btn">旅行消費表</button>
+      </div>
+      <select id="sheetTripSelect" class="field-select" style="height:32px;width:auto;max-width:155px;font-size:12px;display:none;" aria-label="選擇旅程"></select>
+    </div>
+
+    <!-- Currency + Live Amount Readout -->
+    <div class="amount-display-bar">
+      <select id="sheetCurrency" class="currency-select-pill" aria-label="消費貨幣"></select>
+      <div class="amount-readout-wrap">
+        <div id="sheetAmountExpr" class="amount-expr tabular">0</div>
+        <div id="sheetAmountConversion" class="amount-conversion tabular"></div>
+      </div>
+    </div>
+
+    <!-- Category Selector Grid -->
+    <div id="sheetCategoryGrid" class="sheet-cat-grid"></div>
+
+    <!-- Payment Method, Date, and Note -->
+    <div class="sheet-meta-strip">
+      <div id="sheetPayChips" class="pay-chip-row"></div>
+      <div class="date-note-row">
+        <input id="sheetDate" class="sheet-date-input tabular" type="date" aria-label="消費日期" />
+        <input id="sheetNote" class="sheet-note-input" type="text" placeholder="備註（如：拉麵、地鐵）" maxlength="40" aria-label="消費備註" />
+      </div>
+    </div>
+
+    <!-- Custom One-Handed Calculator Keypad -->
+    <div class="keypad-grid" id="calcKeypad">
+      <button type="button" class="key-btn" data-key="7">7</button>
+      <button type="button" class="key-btn" data-key="8">8</button>
+      <button type="button" class="key-btn" data-key="9">9</button>
+      <button type="button" class="key-btn key-op" data-key="backspace" aria-label="退格">⌫</button>
+
+      <button type="button" class="key-btn" data-key="4">4</button>
+      <button type="button" class="key-btn" data-key="5">5</button>
+      <button type="button" class="key-btn" data-key="6">6</button>
+      <button type="button" class="key-btn key-op" data-key="+">+</button>
+
+      <button type="button" class="key-btn" data-key="1">1</button>
+      <button type="button" class="key-btn" data-key="2">2</button>
+      <button type="button" class="key-btn" data-key="3">3</button>
+      <button type="button" class="key-btn key-op" data-key="-">−</button>
+
+      <button type="button" class="key-btn" data-key=".">.</button>
+      <button type="button" class="key-btn" data-key="0">0</button>
+      <button type="button" class="key-btn key-op" data-key="clear" style="font-size:15px;">清除</button>
+      <button type="button" class="key-btn key-save" id="btnSaveExpense" data-key="save">儲存</button>
+    </div>
+  </div>
+
+  <!-- ==================== NEW / EDIT TRIP BOTTOM SHEET ==================== -->
+  <div id="tripSheet" class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="tripSheetTitle">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <h2 id="tripSheetTitle" class="sheet-title">新增旅行消費表</h2>
+      <button id="btnCloseTripSheet" class="icon-circle-btn" type="button" aria-label="關閉">✕</button>
+    </div>
+
+    <form id="tripForm" class="form-stack">
+      <div>
+        <label class="setting-hint" for="tripNameInput">行程名稱</label>
+        <input id="tripNameInput" class="field-input" type="text" placeholder="例如：東京聖誕之旅、台北快閃" required maxlength="24" />
+      </div>
+      <div class="form-grid-2">
+        <div>
+          <label class="setting-hint" for="tripCurrencySelect">當地主要貨幣</label>
+          <select id="tripCurrencySelect" class="field-select"></select>
+        </div>
+        <div>
+          <label class="setting-hint" for="tripBudgetInput">旅程預算（HK$）</label>
+          <input id="tripBudgetInput" class="field-input tabular" type="number" inputmode="numeric" value="15000" min="0" step="500" />
+        </div>
+      </div>
+      <div class="form-grid-2">
+        <div>
+          <label class="setting-hint" for="tripStartInput">出發日期</label>
+          <input id="tripStartInput" class="field-input tabular" type="date" />
+        </div>
+        <div>
+          <label class="setting-hint" for="tripEndInput">回程日期</label>
+          <input id="tripEndInput" class="field-input tabular" type="date" />
+        </div>
+      </div>
+      <div style="display:flex;gap:10px;margin-top:6px;">
+        <button id="btnDeleteTrip" type="button" class="btn-danger-soft" style="display:none;">刪除此行程</button>
+        <button type="submit" class="btn-primary" style="flex:1;">建立並切換至此行程</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Toast with optional Undo -->
+  <div id="toast" class="toast" role="status" aria-live="polite">
+    <span id="toastMessage"></span>
+    <button id="toastUndoBtn" class="toast-undo-btn" type="button" style="display:none;">復原</button>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
